@@ -1,0 +1,174 @@
+# Multivendor leaf-spine with sFlow telemetry -> sFlow-RT -> Prometheus -> Grafana
+#
+#                 border-leaf (FRR + hsflowd)
+#                /            \
+#   spine1 (SR Linux)      spine2 (FRR + hsflowd)
+#        |   \            /     |
+#   leaf1 (SR Linux)     leaf2 (SR Linux)
+#     |       \           /       |
+#  tc1        client (dual)      tc2
+#
+# Every router sends sFlow (UDP 6343) over the management network to sFlow-RT (172.20.20.100).
+#   SR Linux: native sFlow (configs/*.cli)
+#   FRR:      hsflowd agent from the sflow/clab-frr image (configs/frr-sflow-start.sh)
+#
+# Web UIs:  Grafana http://localhost:3000   Prometheus http://localhost:9090   sFlow-RT http://localhost:8008
+name: sflow
+
+mgmt:
+  network: clab-sflow
+  ipv4-subnet: 172.20.20.0/24
+
+topology:
+  kinds:
+    nokia_srlinux:
+      # Pinned to 25.3.3: SR Linux 25.10 and 26.x do not boot on Docker Desktop for Mac
+      image: ghcr.io/nokia/srlinux:25.3.3
+      type: ixrd2l
+    linux:
+      image: nicolaka/netshoot:latest
+
+  nodes:
+    # ---------------- Routers ----------------
+    border-leaf:
+      kind: linux
+      image: sflow/clab-frr:latest
+      mgmt-ipv4: 172.20.20.10
+      entrypoint: /sbin/tini -- /bin/sh /sflow-start.sh
+      env:
+        COLLECTOR: 172.20.20.100
+        SFLOW_DEVS: eth1 eth2
+      binds:
+        - configs/frr-sflow-start.sh:/sflow-start.sh
+        - configs/daemons:/etc/frr/daemons
+        - configs/vtysh.conf:/etc/frr/vtysh.conf
+        - configs/border-leaf.frr.conf:/etc/frr/frr.conf
+      exec:
+        # MTU 1500: containerlab veths default to 9500, but SR Linux ip-mtu is 1500
+        - ip link set eth1 mtu 1500
+        - ip link set eth2 mtu 1500
+        - touch /tmp/initialized
+    spine1:
+      kind: nokia_srlinux
+      mgmt-ipv4: 172.20.20.11
+      startup-config: configs/spine1.cli
+    spine2:
+      kind: linux
+      image: sflow/clab-frr:latest
+      mgmt-ipv4: 172.20.20.12
+      entrypoint: /sbin/tini -- /bin/sh /sflow-start.sh
+      env:
+        COLLECTOR: 172.20.20.100
+        SFLOW_DEVS: eth1 eth2 eth3
+      binds:
+        - configs/frr-sflow-start.sh:/sflow-start.sh
+        - configs/daemons:/etc/frr/daemons
+        - configs/vtysh.conf:/etc/frr/vtysh.conf
+        - configs/spine2.frr.conf:/etc/frr/frr.conf
+      exec:
+        - ip link set eth1 mtu 1500
+        - ip link set eth2 mtu 1500
+        - ip link set eth3 mtu 1500
+        - touch /tmp/initialized
+    leaf1:
+      kind: nokia_srlinux
+      mgmt-ipv4: 172.20.20.21
+      startup-config: configs/leaf1.cli
+    leaf2:
+      kind: nokia_srlinux
+      mgmt-ipv4: 172.20.20.22
+      startup-config: configs/leaf2.cli
+
+    # ---------------- Clients ----------------
+    tc1:
+      kind: linux
+      mgmt-ipv4: 172.20.20.31
+      exec:
+        - ip link set eth1 mtu 1500
+        - ip addr add 192.168.11.10/24 dev eth1
+        - ip route add 192.168.0.0/16 via 192.168.11.1
+        - ip route add 10.0.0.0/8 via 192.168.11.1
+        - iperf3 -s -D
+    tc2:
+      kind: linux
+      mgmt-ipv4: 172.20.20.32
+      exec:
+        - ip link set eth1 mtu 1500
+        - ip addr add 192.168.21.10/24 dev eth1
+        - ip route add 192.168.0.0/16 via 192.168.21.1
+        - ip route add 10.0.0.0/8 via 192.168.21.1
+        - iperf3 -s -D
+    client:
+      kind: linux
+      mgmt-ipv4: 172.20.20.33
+      exec:
+        - ip link set eth1 mtu 1500
+        - ip link set eth2 mtu 1500
+        - ip addr add 192.168.12.10/24 dev eth1
+        - ip addr add 192.168.22.10/24 dev eth2
+        - ip route add 192.168.11.0/24 via 192.168.12.1
+        - ip route add 192.168.21.0/24 via 192.168.22.1
+        - ip route add 10.0.0.0/8 via 192.168.12.1
+
+    # ---------------- Host sFlow agents (sidecars) ----------------
+    # Containerized SR Linux exports counters but no packet samples. To see FLOWS whichever
+    # path ECMP picks, each host gets an hsflowd sidecar that shares its network namespace.
+    tc1-sflow:
+      kind: linux
+      image: sflow/host-sflow:latest
+      network-mode: container:tc1
+      env: {COLLECTOR: 172.20.20.100, SAMPLING: "100", POLLING: "10", NET: "eth1"}
+      entrypoint: sh -c "while [ ! -e /sys/class/net/eth1 ]; do sleep 1; done; exec /sbin/tini -- /start.sh"
+    tc2-sflow:
+      kind: linux
+      image: sflow/host-sflow:latest
+      network-mode: container:tc2
+      env: {COLLECTOR: 172.20.20.100, SAMPLING: "100", POLLING: "10", NET: "eth1"}
+      entrypoint: sh -c "while [ ! -e /sys/class/net/eth1 ]; do sleep 1; done; exec /sbin/tini -- /start.sh"
+    client-sflow:
+      kind: linux
+      image: sflow/host-sflow:latest
+      network-mode: container:client
+      env: {COLLECTOR: 172.20.20.100, SAMPLING: "100", POLLING: "10", NET: "eth[12]"}
+      entrypoint: sh -c "while [ ! -e /sys/class/net/eth2 ]; do sleep 1; done; exec /sbin/tini -- /start.sh"
+
+    # ---------------- Monitoring ----------------
+    sflow-rt:
+      kind: linux
+      image: sflow/prometheus:latest
+      mgmt-ipv4: 172.20.20.100
+      ports:
+        - 8008:8008
+    prometheus:
+      kind: linux
+      image: prom/prometheus:latest
+      mgmt-ipv4: 172.20.20.101
+      binds:
+        - monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      ports:
+        - 9090:9090
+    grafana:
+      kind: linux
+      image: grafana/grafana:latest
+      mgmt-ipv4: 172.20.20.102
+      env:
+        GF_AUTH_ANONYMOUS_ENABLED: "true"
+        GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+        GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      binds:
+        - monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+        - monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      ports:
+        - 3000:3000
+
+  links:
+    - endpoints: ["border-leaf:eth1", "spine1:e1-1"]
+    - endpoints: ["border-leaf:eth2", "spine2:eth1"]
+    - endpoints: ["spine1:e1-2", "leaf1:e1-49"]
+    - endpoints: ["spine1:e1-3", "leaf2:e1-49"]
+    - endpoints: ["spine2:eth2", "leaf1:e1-50"]
+    - endpoints: ["spine2:eth3", "leaf2:e1-50"]
+    - endpoints: ["leaf1:e1-1", "tc1:eth1"]
+    - endpoints: ["leaf1:e1-2", "client:eth1"]
+    - endpoints: ["leaf2:e1-2", "client:eth2"]
+    - endpoints: ["leaf2:e1-1", "tc2:eth1"]

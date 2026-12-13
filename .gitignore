@@ -1,0 +1,8 @@
+# Generated at runtime
+results-*.txt
+captures/
+clab-sflow/
+*.bak
+
+# OS
+.DS_Store

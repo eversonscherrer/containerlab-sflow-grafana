@@ -1,0 +1,73 @@
+# GENERATED from sflow-lab.clab.yml: maps sFlow-RT labels to readable names.
+#   device    = router/host (from the sFlow agent IP)
+#   interface = port name (SR Linux only sends a numeric ifindex)
+#   peer      = what is on the other end of the cable
+global:
+  scrape_interval: 10s
+scrape_configs:
+  # Interface counters from every agent (sFlow-RT already exports rates: bytes/s, packets/s)
+  - job_name: sflow-counters
+    metrics_path: /prometheus/metrics/ALL/ALL/txt
+    static_configs: [{targets: ["172.20.20.100:8008"]}]
+    metric_relabel_configs:
+      - {source_labels: [agent], regex: '172\.20\.20\.10', target_label: device, replacement: border-leaf}
+      - {source_labels: [agent], regex: '172\.20\.20\.11', target_label: device, replacement: spine1}
+      - {source_labels: [agent], regex: '172\.20\.20\.12', target_label: device, replacement: spine2}
+      - {source_labels: [agent], regex: '172\.20\.20\.21', target_label: device, replacement: leaf1}
+      - {source_labels: [agent], regex: '172\.20\.20\.22', target_label: device, replacement: leaf2}
+      - {source_labels: [agent], regex: '172\.20\.20\.31', target_label: device, replacement: tc1}
+      - {source_labels: [agent], regex: '172\.20\.20\.32', target_label: device, replacement: tc2}
+      - {source_labels: [agent], regex: '172\.20\.20\.33', target_label: device, replacement: client}
+      - {source_labels: [ifname], regex: '(.+)', target_label: interface, replacement: '$1'}
+      - {source_labels: [agent, ifindex], separator: ';', regex: '(172\.20\.20\.21|172\.20\.20\.22|172\.20\.20\.11);16382', target_label: interface, replacement: 'ethernet-1/1'}
+      - {source_labels: [agent, ifindex], separator: ';', regex: '(172\.20\.20\.21|172\.20\.20\.22|172\.20\.20\.11);49150', target_label: interface, replacement: 'ethernet-1/2'}
+      - {source_labels: [agent, ifindex], separator: ';', regex: '(172\.20\.20\.21|172\.20\.20\.22|172\.20\.20\.11);81918', target_label: interface, replacement: 'ethernet-1/3'}
+      - {source_labels: [agent, ifindex], separator: ';', regex: '(172\.20\.20\.21|172\.20\.20\.22|172\.20\.20\.11);1589246', target_label: interface, replacement: 'ethernet-1/49'}
+      - {source_labels: [agent, ifindex], separator: ';', regex: '(172\.20\.20\.21|172\.20\.20\.22|172\.20\.20\.11);1622014', target_label: interface, replacement: 'ethernet-1/50'}
+      - {source_labels: [device, interface], separator: ';', regex: 'border-leaf;eth1', target_label: peer, replacement: spine1}
+      - {source_labels: [device, interface], separator: ';', regex: 'spine1;ethernet\-1/1', target_label: peer, replacement: border-leaf}
+      - {source_labels: [device, interface], separator: ';', regex: 'border-leaf;eth2', target_label: peer, replacement: spine2}
+      - {source_labels: [device, interface], separator: ';', regex: 'spine2;eth1', target_label: peer, replacement: border-leaf}
+      - {source_labels: [device, interface], separator: ';', regex: 'spine1;ethernet\-1/2', target_label: peer, replacement: leaf1}
+      - {source_labels: [device, interface], separator: ';', regex: 'leaf1;ethernet\-1/49', target_label: peer, replacement: spine1}
+      - {source_labels: [device, interface], separator: ';', regex: 'spine1;ethernet\-1/3', target_label: peer, replacement: leaf2}
+      - {source_labels: [device, interface], separator: ';', regex: 'leaf2;ethernet\-1/49', target_label: peer, replacement: spine1}
+      - {source_labels: [device, interface], separator: ';', regex: 'spine2;eth2', target_label: peer, replacement: leaf1}
+      - {source_labels: [device, interface], separator: ';', regex: 'leaf1;ethernet\-1/50', target_label: peer, replacement: spine2}
+      - {source_labels: [device, interface], separator: ';', regex: 'spine2;eth3', target_label: peer, replacement: leaf2}
+      - {source_labels: [device, interface], separator: ';', regex: 'leaf2;ethernet\-1/50', target_label: peer, replacement: spine2}
+      - {source_labels: [device, interface], separator: ';', regex: 'leaf1;ethernet\-1/1', target_label: peer, replacement: tc1}
+      - {source_labels: [device, interface], separator: ';', regex: 'tc1;eth1', target_label: peer, replacement: leaf1}
+      - {source_labels: [device, interface], separator: ';', regex: 'leaf1;ethernet\-1/2', target_label: peer, replacement: client}
+      - {source_labels: [device, interface], separator: ';', regex: 'client;eth1', target_label: peer, replacement: leaf1}
+      - {source_labels: [device, interface], separator: ';', regex: 'leaf2;ethernet\-1/2', target_label: peer, replacement: client}
+      - {source_labels: [device, interface], separator: ';', regex: 'client;eth2', target_label: peer, replacement: leaf2}
+      - {source_labels: [device, interface], separator: ';', regex: 'leaf2;ethernet\-1/1', target_label: peer, replacement: tc2}
+      - {source_labels: [device, interface], separator: ';', regex: 'tc2;eth1', target_label: peer, replacement: leaf2}
+
+  # Flows (from packet samples): top 20 by source/destination/protocol, in bits/s
+  - job_name: sflow-flows
+    metrics_path: /app/prometheus/scripts/export.js/flows/ALL/txt
+    params:
+      metric: [lab_flow_bps]
+      key: ["ipsource,ipdestination,ipprotocol"]
+      label: ["src,dst,proto"]
+      value: [bytes]
+      scale: ["8"]
+      maxFlows: ["20"]
+      minValue: ["1000"]
+    static_configs: [{targets: ["172.20.20.100:8008"]}]
+    metric_relabel_configs:
+      - {source_labels: [src], regex: '192\.168\.11\.10', target_label: src_host, replacement: tc1}
+      - {source_labels: [src], regex: '192\.168\.21\.10', target_label: src_host, replacement: tc2}
+      - {source_labels: [src], regex: '192\.168\.12\.10', target_label: src_host, replacement: client}
+      - {source_labels: [src], regex: '192\.168\.22\.10', target_label: src_host, replacement: client}
+      - {source_labels: [src_host, src], regex: ';(.+)', target_label: src_host, replacement: '$1'}
+      - {source_labels: [dst], regex: '192\.168\.11\.10', target_label: dst_host, replacement: tc1}
+      - {source_labels: [dst], regex: '192\.168\.21\.10', target_label: dst_host, replacement: tc2}
+      - {source_labels: [dst], regex: '192\.168\.12\.10', target_label: dst_host, replacement: client}
+      - {source_labels: [dst], regex: '192\.168\.22\.10', target_label: dst_host, replacement: client}
+      - {source_labels: [dst_host, dst], regex: ';(.+)', target_label: dst_host, replacement: '$1'}
+      - {source_labels: [proto], regex: '6', target_label: proto, replacement: tcp}
+      - {source_labels: [proto], regex: '17', target_label: proto, replacement: udp}
+      - {source_labels: [proto], regex: '1', target_label: proto, replacement: icmp}
