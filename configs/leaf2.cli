@@ -32,9 +32,9 @@ set / network-instance default protocols bgp neighbor 10.0.2.2 peer-as 65100
 set / system sflow admin-state enable
 set / system sflow sample-rate 100
 set / system sflow sample-size 256
-set / system sflow collector 1 collector-address 172.20.20.100
+set / system sflow collector 1 collector-address 172.20.30.100
 set / system sflow collector 1 network-instance mgmt
-set / system sflow collector 1 source-address 172.20.20.22
+set / system sflow collector 1 source-address 172.20.30.22
 set / system sflow collector 1 port 6343
 set / interface ethernet-1/1 sflow admin-state enable
 set / interface ethernet-1/2 sflow admin-state enable

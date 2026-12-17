@@ -8,7 +8,7 @@ scrape_configs:
   # Interface counters from every agent (sFlow-RT already exports rates: bytes/s, packets/s)
   - job_name: sflow-counters
     metrics_path: /prometheus/metrics/ALL/ALL/txt
-    static_configs: [{targets: ["172.20.20.100:8008"]}]
+    static_configs: [{targets: ["172.20.30.100:8008"]}]
     metric_relabel_configs:
       - {source_labels: [agent], regex: '172\.20\.20\.10', target_label: device, replacement: border-leaf}
       - {source_labels: [agent], regex: '172\.20\.20\.11', target_label: device, replacement: spine1}
@@ -56,7 +56,7 @@ scrape_configs:
       scale: ["8"]
       maxFlows: ["20"]
       minValue: ["1000"]
-    static_configs: [{targets: ["172.20.20.100:8008"]}]
+    static_configs: [{targets: ["172.20.30.100:8008"]}]
     metric_relabel_configs:
       - {source_labels: [src], regex: '192\.168\.11\.10', target_label: src_host, replacement: tc1}
       - {source_labels: [src], regex: '192\.168\.21\.10', target_label: src_host, replacement: tc2}

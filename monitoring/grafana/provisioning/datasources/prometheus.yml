@@ -4,5 +4,5 @@ datasources:
     uid: prometheus
     type: prometheus
     access: proxy
-    url: http://172.20.20.101:9090
+    url: http://172.20.30.101:9090
     isDefault: true

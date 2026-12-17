@@ -8,7 +8,7 @@
 #     |       \           /       |
 #  tc1        client (dual)      tc2
 #
-# Every router sends sFlow (UDP 6343) over the management network to sFlow-RT (172.20.20.100).
+# Every router sends sFlow (UDP 6343) over the management network to sFlow-RT (172.20.30.100).
 #   SR Linux: native sFlow (configs/*.cli)
 #   FRR:      hsflowd agent from the sflow/clab-frr image (configs/frr-sflow-start.sh)
 #
@@ -17,7 +17,7 @@ name: sflow
 
 mgmt:
   network: clab-sflow
-  ipv4-subnet: 172.20.20.0/24
+  ipv4-subnet: 172.20.30.0/24
 
 topology:
   kinds:
@@ -33,10 +33,10 @@ topology:
     border-leaf:
       kind: linux
       image: sflow/clab-frr:latest
-      mgmt-ipv4: 172.20.20.10
+      mgmt-ipv4: 172.20.30.10
       entrypoint: /sbin/tini -- /bin/sh /sflow-start.sh
       env:
-        COLLECTOR: 172.20.20.100
+        COLLECTOR: 172.20.30.100
         SFLOW_DEVS: eth1 eth2
       binds:
         - configs/frr-sflow-start.sh:/sflow-start.sh
@@ -50,15 +50,15 @@ topology:
         - touch /tmp/initialized
     spine1:
       kind: nokia_srlinux
-      mgmt-ipv4: 172.20.20.11
+      mgmt-ipv4: 172.20.30.11
       startup-config: configs/spine1.cli
     spine2:
       kind: linux
       image: sflow/clab-frr:latest
-      mgmt-ipv4: 172.20.20.12
+      mgmt-ipv4: 172.20.30.12
       entrypoint: /sbin/tini -- /bin/sh /sflow-start.sh
       env:
-        COLLECTOR: 172.20.20.100
+        COLLECTOR: 172.20.30.100
         SFLOW_DEVS: eth1 eth2 eth3
       binds:
         - configs/frr-sflow-start.sh:/sflow-start.sh
@@ -72,17 +72,17 @@ topology:
         - touch /tmp/initialized
     leaf1:
       kind: nokia_srlinux
-      mgmt-ipv4: 172.20.20.21
+      mgmt-ipv4: 172.20.30.21
       startup-config: configs/leaf1.cli
     leaf2:
       kind: nokia_srlinux
-      mgmt-ipv4: 172.20.20.22
+      mgmt-ipv4: 172.20.30.22
       startup-config: configs/leaf2.cli
 
     # ---------------- Clients ----------------
     tc1:
       kind: linux
-      mgmt-ipv4: 172.20.20.31
+      mgmt-ipv4: 172.20.30.31
       exec:
         - ip link set eth1 mtu 1500
         - ip addr add 192.168.11.10/24 dev eth1
@@ -91,7 +91,7 @@ topology:
         - iperf3 -s -D
     tc2:
       kind: linux
-      mgmt-ipv4: 172.20.20.32
+      mgmt-ipv4: 172.20.30.32
       exec:
         - ip link set eth1 mtu 1500
         - ip addr add 192.168.21.10/24 dev eth1
@@ -100,7 +100,7 @@ topology:
         - iperf3 -s -D
     client:
       kind: linux
-      mgmt-ipv4: 172.20.20.33
+      mgmt-ipv4: 172.20.30.33
       exec:
         - ip link set eth1 mtu 1500
         - ip link set eth2 mtu 1500
@@ -117,32 +117,32 @@ topology:
       kind: linux
       image: sflow/host-sflow:latest
       network-mode: container:tc1
-      env: {COLLECTOR: 172.20.20.100, SAMPLING: "100", POLLING: "10", NET: "eth1"}
+      env: {COLLECTOR: 172.20.30.100, SAMPLING: "100", POLLING: "10", NET: "eth1"}
       entrypoint: sh -c "while [ ! -e /sys/class/net/eth1 ]; do sleep 1; done; exec /sbin/tini -- /start.sh"
     tc2-sflow:
       kind: linux
       image: sflow/host-sflow:latest
       network-mode: container:tc2
-      env: {COLLECTOR: 172.20.20.100, SAMPLING: "100", POLLING: "10", NET: "eth1"}
+      env: {COLLECTOR: 172.20.30.100, SAMPLING: "100", POLLING: "10", NET: "eth1"}
       entrypoint: sh -c "while [ ! -e /sys/class/net/eth1 ]; do sleep 1; done; exec /sbin/tini -- /start.sh"
     client-sflow:
       kind: linux
       image: sflow/host-sflow:latest
       network-mode: container:client
-      env: {COLLECTOR: 172.20.20.100, SAMPLING: "100", POLLING: "10", NET: "eth[12]"}
+      env: {COLLECTOR: 172.20.30.100, SAMPLING: "100", POLLING: "10", NET: "eth[12]"}
       entrypoint: sh -c "while [ ! -e /sys/class/net/eth2 ]; do sleep 1; done; exec /sbin/tini -- /start.sh"
 
     # ---------------- Monitoring ----------------
     sflow-rt:
       kind: linux
       image: sflow/prometheus:latest
-      mgmt-ipv4: 172.20.20.100
+      mgmt-ipv4: 172.20.30.100
       ports:
         - 8008:8008
     prometheus:
       kind: linux
       image: prom/prometheus:latest
-      mgmt-ipv4: 172.20.20.101
+      mgmt-ipv4: 172.20.30.101
       binds:
         - monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       ports:
@@ -150,7 +150,7 @@ topology:
     grafana:
       kind: linux
       image: grafana/grafana:latest
-      mgmt-ipv4: 172.20.20.102
+      mgmt-ipv4: 172.20.30.102
       env:
         GF_AUTH_ANONYMOUS_ENABLED: "true"
         GF_AUTH_ANONYMOUS_ORG_ROLE: Admin

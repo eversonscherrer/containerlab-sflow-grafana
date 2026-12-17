@@ -9,7 +9,7 @@
 CONF=/etc/hsflowd.conf
 {
   echo "sflow {"
-  echo "  agent.cidr = 172.20.20.0/24"
+  echo "  agent.cidr = 172.20.30.0/24"
   echo "  sampling = ${SAMPLING:-100}"
   echo "  sampling.bps_ratio = 0"
   echo "  polling = ${POLLING:-10}"
